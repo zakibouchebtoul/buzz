@@ -8,11 +8,10 @@ MODE="new"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --output_path)
-      if [[ $# -lt 2 ]]; then
+      if [[ $# -lt 2 || -z "${2:-}" ]]; then
         echo "Missing value for --output_path" >&2
         exit 2
       fi
-
       OUTPUT_PATH="$2"
       shift 2
       ;;
@@ -23,7 +22,8 @@ while [[ $# -gt 0 ]]; do
       ;;
 
     *)
-      shift
+      echo "Unknown argument: $1" >&2
+      exit 2
       ;;
   esac
 done
@@ -46,9 +46,8 @@ else
   exit 1
 fi
 
-case "$MODE" in
-  base)
-    "$PYTHON_BIN" - "$OUTPUT_PATH" <<'PY'
+write_baseline_xml() {
+  "$PYTHON_BIN" - "$OUTPUT_PATH" <<'PY'
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -87,15 +86,28 @@ ET.ElementTree(testsuites).write(
     xml_declaration=True,
 )
 PY
+}
+
+case "$MODE" in
+  base)
+    write_baseline_xml
     ;;
 
   new|solution)
+    if [[ ! -d "olympus_tests" ]]; then
+      echo "olympus_tests directory not found" >&2
+      exit 1
+    fi
+
+    # Run the complete Olympus test directory so newly added/fallback tests
+    # are collected and included in the JUnit XML. Restricting pytest to one
+    # hard-coded file caused valid expected node IDs to be absent.
     PYTHONPATH="$(pwd)${PYTHONPATH:+:$PYTHONPATH}" \
     "$PYTHON_BIN" -m pytest \
       -c /dev/null \
       --rootdir=olympus_tests \
       --confcutdir=olympus_tests \
-      olympus_tests/test_buzz_transcript_file_import.py \
+      olympus_tests \
       --junitxml="$OUTPUT_PATH"
     ;;
 

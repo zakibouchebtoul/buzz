@@ -508,6 +508,51 @@ def test_srt_rejects_incomplete_cue(tmp_path: Path) -> None:
 # ============================================================
 
 
+def test_txt_import_export_round_trip(tmp_path: Path) -> None:
+    source_path = write_file(
+        tmp_path,
+        "source.txt",
+        "First line.\nSecond line.\nUnicode: مرحبا 🌍",
+    )
+
+    original = import_transcript(source_path)
+    exported_path = tmp_path / "exported.txt"
+
+    export_transcript(
+        transcript=original,
+        output_path=exported_path,
+        output_format=TranscriptFormat.TXT,
+    )
+
+    imported_again = import_transcript(exported_path)
+
+    assert imported_again.format is TranscriptFormat.TXT
+    assert len(imported_again.segments) == 1
+    assert imported_again.segments[0].text == original.segments[0].text
+
+
+def test_txt_round_trip_preserves_surrounding_whitespace(
+    tmp_path: Path,
+) -> None:
+    content = "\n First line.\nSecond line. \n\n"
+    source_path = write_file(tmp_path, "whitespace.txt", content)
+
+    original = import_transcript(source_path)
+    exported_path = tmp_path / "whitespace-exported.txt"
+
+    export_transcript(
+        transcript=original,
+        output_path=exported_path,
+        output_format=TranscriptFormat.TXT,
+    )
+
+    imported_again = import_transcript(exported_path)
+
+    assert original.segments[0].text == content
+    assert exported_path.read_text(encoding="utf-8") == content
+    assert imported_again.segments[0].text == content
+
+
 def test_srt_import_export_round_trip(tmp_path: Path) -> None:
     source_path = write_file(
         tmp_path,
